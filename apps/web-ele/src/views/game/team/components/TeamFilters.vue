@@ -64,6 +64,18 @@ function updateFilter<K extends keyof TeamListParams>(
           <ElOption label="D阶段" :value="4" />
         </ElSelect>
       </ElFormItem>
+      <ElFormItem class="pcr-filter-item pcr-filter-item--xs" label="类型">
+        <ElSelect
+          :model-value="filters.blade_type"
+          clearable
+          placeholder="全部类型"
+          style="width: 100%"
+          @update:model-value="updateFilter('blade_type', $event)"
+        >
+          <ElOption label="整刀" :value="1" />
+          <ElOption label="尾刀" :value="2" />
+        </ElSelect>
+      </ElFormItem>
       <ElFormItem class="pcr-filter-item pcr-filter-item--xs" label="BOSS">
         <ElSelect
           :model-value="filters.boss"
@@ -78,18 +90,6 @@ function updateFilter<K extends keyof TeamListParams>(
             :label="`${boss}王`"
             :value="boss"
           />
-        </ElSelect>
-      </ElFormItem>
-      <ElFormItem class="pcr-filter-item pcr-filter-item--xs" label="模式">
-        <ElSelect
-          :model-value="filters.mode"
-          clearable
-          placeholder="全部模式"
-          style="width: 100%"
-          @update:model-value="updateFilter('mode', $event)"
-        >
-          <ElOption label="手动" :value="2" />
-          <ElOption label="自动" :value="1" />
         </ElSelect>
       </ElFormItem>
       <ElFormItem class="pcr-filter-item pcr-filter-item--sm" label="作者">

@@ -11,6 +11,10 @@ export interface TeamDraftRecord {
   difficulty: string;
   roles: string[];
   stage: string;
+  /** 刀类型：1=整刀，2=尾刀 */
+  bladeType: number;
+  /** 尾刀耗时（秒），整刀为空 */
+  tailTime: string;
 }
 
 export const stageOptions = [
@@ -27,6 +31,22 @@ export const stageOptions = [
     label: 'D阶段',
   },
 ];
+
+export const bladeTypeOptions = [
+  {
+    value: 1,
+    label: '整刀',
+  },
+  {
+    value: 2,
+    label: '尾刀',
+  },
+];
+
+export const bladeTypeTextMap: Record<number, string> = {
+  1: '整刀',
+  2: '尾刀',
+};
 
 export const bossOptions = ['1王', '2王', '3王', '4王', '5王'];
 
@@ -80,11 +100,6 @@ const difficultyTextMap: Record<string, string> = {
   '5': '目押',
 };
 
-const modeTextMap: Record<number, string> = {
-  1: '自动',
-  2: '手动',
-};
-
 export const stageIdMap: Record<string, number> = {
   B: 2,
   C: 3,
@@ -108,13 +123,26 @@ export function createDefaultTeamFilters(): TeamListParams {
   return {
     month: '',
     stage: undefined,
+    blade_type: undefined,
     boss: undefined,
-    mode: undefined,
     difficulty: undefined,
     author: '',
     atk_type: undefined,
     status: 1,
   };
+}
+
+export function getBladeTypeText(value: unknown) {
+  return bladeTypeTextMap[Number(value)] ?? '-';
+}
+
+/** 尾刀时间展示，整刀显示为 - */
+export function getTailTimeText(value: unknown) {
+  if (value === null || value === undefined || value === '') {
+    return '-';
+  }
+
+  return `${value}s`;
 }
 
 export function compareLineups(a: TeamListItem, b: TeamListItem) {
@@ -145,10 +173,6 @@ export function getDifficultyClass(value: unknown) {
 
 export function getDifficultyText(value: unknown) {
   return difficultyTextMap[String(value)] ?? '-';
-}
-
-export function getModeText(value: unknown) {
-  return modeTextMap[Number(value)] ?? '-';
 }
 
 export function formatDamage(value: unknown) {

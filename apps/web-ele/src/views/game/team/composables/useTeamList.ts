@@ -28,6 +28,19 @@ export function useTeamList() {
   let requestId = 0;
 
   const displayTableData = computed(() => {
+    // 尾刀列表按尾刀时间升序展示，其余情况保持原有排序规则。
+    if (Number(searchForm.blade_type) === 2) {
+      return [...tableData.value].toSorted(
+        (a, b) =>
+          Number(a.tail_time ?? Number.MAX_SAFE_INTEGER) -
+            Number(b.tail_time ?? Number.MAX_SAFE_INTEGER) ||
+          Number(b.stage) - Number(a.stage) ||
+          Number(a.boss) - Number(b.boss) ||
+          compareLineups(a, b) ||
+          Number(b.link_id) - Number(a.link_id),
+      );
+    }
+
     return [...tableData.value].toSorted(
       (a, b) =>
         Number(b.stage) - Number(a.stage) ||

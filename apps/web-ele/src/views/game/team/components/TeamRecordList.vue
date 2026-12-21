@@ -37,6 +37,12 @@ const emit = defineEmits<{
           <span class="stage-tag" :class="getStageClass(record.stage)">
             {{ record.stage }}阶段
           </span>
+          <span
+            v-if="record.bladeType === 2"
+            class="blade-tag"
+          >
+            尾刀 {{ record.tailTime }}s
+          </span>
         </div>
         <div class="job-difficulty">
           <span
@@ -164,10 +170,13 @@ const emit = defineEmits<{
 
 .job-stage {
   display: flex;
+  gap: 6px;
+  align-items: center;
   justify-content: flex-start;
 }
 
 .stage-tag,
+.blade-tag,
 .difficulty-tag,
 .boss-tag {
   display: inline-flex;
@@ -183,6 +192,14 @@ const emit = defineEmits<{
   width: 52px;
   height: 28px;
   font-weight: 600;
+}
+
+.blade-tag {
+  height: 28px;
+  padding: 0 8px;
+  font-weight: 600;
+  color: var(--pcr-warning);
+  background: var(--pcr-warning-soft);
 }
 
 .job-difficulty {

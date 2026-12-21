@@ -12,12 +12,13 @@ import {
 import {
   formatDamage,
   formatDateTime,
+  getBladeTypeText,
   getBossText,
   getDifficultyClass,
   getDifficultyText,
-  getModeText,
   getStageClass,
   getStageText,
+  getTailTimeText,
   getTableRoleForSlot,
   getTeamAuthor,
   getTeamDifficulty,
@@ -89,6 +90,23 @@ const emit = defineEmits<{
         <template #default="{ row }">
           <span class="table-stage-tag" :class="getStageClass(row.stage)">
             {{ getStageText(row.stage) }}
+          </span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="类型" width="76" align="center">
+        <template #default="{ row }">
+          <span
+            class="table-blade-tag"
+            :class="Number(row.blade_type) === 2 ? 'blade-tail' : 'blade-full'"
+          >
+            {{ getBladeTypeText(row.blade_type) }}
+          </span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn label="尾刀时间" width="96" align="center">
+        <template #default="{ row }">
+          <span class="table-tail-time">
+            {{ getTailTimeText(row.tail_time) }}
           </span>
         </template>
       </ElTableColumn>
@@ -164,16 +182,6 @@ const emit = defineEmits<{
           </a>
           <span v-else class="table-author" :title="getTeamAuthor(row)">
             {{ getTeamAuthor(row) }}
-          </span>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn label="模式" width="76" align="center">
-        <template #default="{ row }">
-          <span
-            class="table-mode-tag"
-            :class="Number(row.mode) === 1 ? 'mode-auto' : 'mode-manual'"
-          >
-            {{ getModeText(row.mode) }}
           </span>
         </template>
       </ElTableColumn>
@@ -318,8 +326,8 @@ const emit = defineEmits<{
 }
 
 .table-stage-tag,
+.table-blade-tag,
 .table-difficulty-tag,
-.table-mode-tag,
 .table-status-tag {
   display: inline-flex;
   align-items: center;
@@ -349,6 +357,13 @@ const emit = defineEmits<{
 }
 
 .table-boss {
+  font-size: var(--pcr-font-size-small);
+  font-weight: var(--pcr-font-weight-medium);
+  color: var(--pcr-text-secondary);
+  white-space: nowrap;
+}
+
+.table-tail-time {
   font-size: var(--pcr-font-size-small);
   font-weight: var(--pcr-font-weight-medium);
   color: var(--pcr-text-secondary);
@@ -495,6 +510,16 @@ const emit = defineEmits<{
   background: var(--pcr-color-secondary-soft);
 }
 
+.blade-full {
+  color: var(--pcr-text-secondary);
+  background: var(--pcr-bg-subtle);
+}
+
+.blade-tail {
+  color: var(--pcr-warning);
+  background: var(--pcr-warning-soft);
+}
+
 .difficulty-auto {
   color: var(--pcr-success);
   background: var(--pcr-success-soft);
@@ -518,16 +543,6 @@ const emit = defineEmits<{
 .difficulty-timing {
   color: var(--pcr-danger);
   background: var(--pcr-danger-soft);
-}
-
-.mode-auto {
-  color: var(--pcr-success);
-  background: var(--pcr-success-soft);
-}
-
-.mode-manual {
-  color: var(--pcr-info);
-  background: var(--pcr-info-soft);
 }
 
 .status-visible {

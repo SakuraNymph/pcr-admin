@@ -71,6 +71,9 @@ export interface TeamLinkItem {
 
   damage: number;
 
+  /** 尾刀耗时（秒），整刀为 null */
+  tail_time?: null | number;
+
   status?: number;
 }
 
@@ -83,6 +86,9 @@ export interface TeamItem {
   id: number;
 
   stage: number;
+
+  /** 刀类型：1=整刀，2=尾刀 */
+  blade_type?: number;
 
   boss: number;
 
@@ -110,11 +116,15 @@ export interface TeamListItem {
   link_id: number;
   team_id: number;
   stage: number;
+  /** 刀类型：1=整刀，2=尾刀 */
+  blade_type?: number;
   boss: number;
   mode: number;
   difficulty: number;
   /** 当前来源的伤害 */
   damage: number;
+  /** 当前来源的尾刀耗时（秒），整刀为 null */
+  tail_time?: null | number;
   /** 同一阵容所有来源的最高伤害 */
   team_damage: number;
   atk_value: number;
@@ -146,14 +156,14 @@ export interface TeamListParams {
   stage?: number;
 
   /**
+   * 刀类型：1=整刀，2=尾刀
+   */
+  blade_type?: number;
+
+  /**
    * boss
    */
   boss?: number;
-
-  /**
-   * 模式
-   */
-  mode?: number;
 
   /**
    * 难度
@@ -198,6 +208,10 @@ export interface TeamRecordPayload {
   roles: number[];
 
   stage: number;
+
+  blade_type?: number;
+
+  tail_time?: null | number;
 }
 
 /**
@@ -216,6 +230,8 @@ export interface CreateTeamPayload {
     difficulty: number;
     roles: number[];
     stage: number;
+    blade_type?: number;
+    tail_time?: null | number;
   }[];
 }
 
@@ -234,6 +250,7 @@ export interface UpdateTeamLinkPayload {
   link: string;
   difficulty: number;
   damage?: null | number;
+  tail_time?: null | number;
 }
 
 export interface TeamPageResult {

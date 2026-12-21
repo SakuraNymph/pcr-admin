@@ -5,6 +5,7 @@ import { ElDialog, ElInput } from 'element-plus';
 
 import { useTeamAddDialog } from '../composables/useTeamAddDialog';
 import {
+  bladeTypeOptions,
   bossOptions,
   difficultyOptions,
   isFixedDamageStage,
@@ -41,6 +42,7 @@ const {
   handleLinkBlur,
   handleLinkInput,
   handleOpen,
+  handleTailTimeInput,
   lineupLoading,
   lineupSuggestions,
   linkError,
@@ -48,6 +50,7 @@ const {
   roleInput,
   roleOptions,
   roleSuggestions,
+  selectBladeType,
   selectDifficulty,
   selectLineupSuggestion,
   selectRoleSuggestion,
@@ -55,6 +58,7 @@ const {
   setRoleInputRef,
   submitAllRecords,
   submitLoading,
+  tailTimeError,
   toggleBoss,
 } = useTeamAddDialog({
   onSubmitted() {
@@ -160,6 +164,24 @@ watch(
                   {{ linkError }}
                 </div>
               </div>
+              <!-- 刀类型 -->
+              <div class="form-item">
+                <div class="form-label">刀类型</div>
+                <div class="options blade-type-options">
+                  <button
+                    v-for="item in bladeTypeOptions"
+                    :key="item.value"
+                    type="button"
+                    class="option-btn"
+                    :class="{
+                      active: currentRecord.bladeType === item.value,
+                    }"
+                    @click="selectBladeType(item.value)"
+                  >
+                    {{ item.label }}
+                  </button>
+                </div>
+              </div>
               <!-- 阶段 -->
               <div class="form-item">
                 <div class="form-label">阶段</div>
@@ -172,6 +194,7 @@ watch(
                     :class="{
                       active: currentRecord.stage === item.value,
                     }"
+                    :disabled="currentRecord.bladeType === 2 && item.value !== 'D'"
                     @click="selectStage(item.value)"
                   >
                     {{ item.label }}
@@ -244,6 +267,24 @@ watch(
                 </div>
                 <div v-if="damageError" class="input-error-text">
                   {{ damageError }}
+                </div>
+              </div>
+              <!-- 尾刀时间 -->
+              <div v-if="currentRecord.bladeType === 2" class="form-item">
+                <div class="form-label">尾刀时间（秒）</div>
+                <ElInput
+                  v-model="currentRecord.tailTime"
+                  class="input"
+                  :class="{
+                    'damage-input-error': tailTimeError,
+                  }"
+                  type="text"
+                  inputmode="numeric"
+                  placeholder="请输入21-89的整数"
+                  @input="handleTailTimeInput"
+                />
+                <div v-if="tailTimeError" class="input-error-text">
+                  {{ tailTimeError }}
                 </div>
               </div>
               <!-- 角色 -->
@@ -511,6 +552,10 @@ watch(
   grid-template-columns: repeat(5, 1fr);
 }
 
+.blade-type-options {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .option-btn {
   height: 34px;
   font-size: var(--pcr-font-size-caption);
@@ -536,6 +581,11 @@ watch(
   color: var(--pcr-color-primary);
   background: var(--pcr-color-primary-soft);
   border-color: var(--pcr-color-primary);
+}
+
+.option-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .damage-row {

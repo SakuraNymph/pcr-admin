@@ -48,6 +48,7 @@ const editForm = reactive({
   boss: 1 as number | undefined,
   difficulty: 1 as number | undefined,
   damage: '',
+  tailTime: '',
   roles: [] as TeamRoleItem[],
 });
 
@@ -76,6 +77,10 @@ watch(
     editForm.damage = isFixedDamageStage(row.stage)
       ? String(getRoleDamage(row.stage, row.boss) ?? '')
       : String(row.damage ?? '');
+    editForm.tailTime =
+      Number(row.blade_type) === 2 && row.tail_time !== null && row.tail_time !== undefined
+        ? String(row.tail_time)
+        : '';
     editForm.roles = [...(row.roles ?? [])];
   },
   { immediate: true },
@@ -113,6 +118,15 @@ function validateEditForm() {
     ElMessage.warning('伤害范围必须为1～99999');
     return false;
   }
+  if (
+    Number(props.team?.blade_type) === 2 &&
+    (!/^\d+$/.test(editForm.tailTime) ||
+      Number(editForm.tailTime) < 21 ||
+      Number(editForm.tailTime) > 89)
+  ) {
+    ElMessage.warning('尾刀时间必须是21-89秒');
+    return false;
+  }
   return true;
 }
 
@@ -125,6 +139,8 @@ async function submitEditTeam() {
     link: editForm.link.trim(),
     difficulty: Number(editForm.difficulty),
     damage: isFixedDamageStage(editForm.stage) ? null : Number(editForm.damage),
+    tail_time:
+      Number(props.team?.blade_type) === 2 ? Number(editForm.tailTime) : null,
   };
 
   editLoading.value = true;
@@ -162,6 +178,21 @@ async function submitEditTeam() {
       </ElFormItem>
       <ElFormItem label="Boss">
         <span class="readonly-value">{{ editForm.boss }}王</span>
+      </ElFormItem>
+      <ElFormItem label="刀类型">
+        <span class="readonly-value">
+          {{ Number(props.team?.blade_type) === 2 ? '尾刀' : '整刀' }}
+        </span>
+      </ElFormItem>
+      <ElFormItem
+        v-if="Number(props.team?.blade_type) === 2"
+        label="尾刀时间"
+      >
+        <ElInput
+          v-model="editForm.tailTime"
+          inputmode="numeric"
+          placeholder="请输入21-89的整数"
+        />
       </ElFormItem>
       <ElFormItem label="难度">
         <ElSelect v-model="editForm.difficulty" style="width: 100%">

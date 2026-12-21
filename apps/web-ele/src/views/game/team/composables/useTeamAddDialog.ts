@@ -42,6 +42,8 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     difficulty: '',
     damage: '',
     roles: [],
+    bladeType: 1,
+    tailTime: '',
   });
 
   const roleInput = ref('');
@@ -71,6 +73,8 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
   const linkError = ref('');
 
   const damageError = ref('');
+
+  const tailTimeError = ref('');
 
   function findRoleOption(nickname: string) {
     return getRoleOptionByNickname(nickname, roleOptions.value);
@@ -115,6 +119,8 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     currentRecord.difficulty = '';
     currentRecord.damage = '';
     currentRecord.roles = [];
+    currentRecord.bladeType = 1;
+    currentRecord.tailTime = '';
     roleInput.value = '';
     lastValidRoleInput.value = '';
     activeRoleQuery.value = '';
@@ -122,11 +128,14 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     authorError.value = '';
     linkError.value = '';
     damageError.value = '';
+    tailTimeError.value = '';
   }
 
   function resetNextRecord() {
     currentRecord.damage = '';
+    currentRecord.tailTime = '';
     damageError.value = '';
+    tailTimeError.value = '';
   }
 
   function handleOpen() {
@@ -274,7 +283,59 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     }
   }
 
+  function selectBladeType(value: number) {
+    currentRecord.bladeType = Number(value) === 2 ? 2 : 1;
+    tailTimeError.value = '';
+
+    if (currentRecord.bladeType === 2) {
+      // 尾刀只能是 D 阶段，且一次只能选择一个 Boss。
+      currentRecord.stage = 'D';
+      if (currentRecord.boss.length > 1) {
+        currentRecord.boss = currentRecord.boss.slice(0, 1);
+      }
+    } else {
+      currentRecord.tailTime = '';
+    }
+  }
+
+  function handleTailTimeInput(value: number | string) {
+    currentRecord.tailTime = String(value ?? '').replaceAll(/\D/g, '');
+    if (!currentRecord.tailTime) {
+      tailTimeError.value = '';
+      return;
+    }
+    const time = Number(currentRecord.tailTime);
+    tailTimeError.value =
+      time < 21 || time > 89 ? '尾刀时间必须是21-89秒' : '';
+  }
+
+  function validateTailTime() {
+    if (currentRecord.bladeType !== 2) {
+      tailTimeError.value = '';
+      return true;
+    }
+    const time = Number(currentRecord.tailTime);
+    if (!currentRecord.tailTime || !/^\d+$/.test(currentRecord.tailTime)) {
+      tailTimeError.value = '请输入尾刀时间';
+      ElMessage.warning('请输入尾刀时间');
+      return false;
+    }
+    if (time < 21 || time > 89) {
+      tailTimeError.value = '尾刀时间必须是21-89秒';
+      ElMessage.warning('尾刀时间必须是21-89秒');
+      return false;
+    }
+    tailTimeError.value = '';
+    return true;
+  }
+
   function toggleBoss(value: string) {
+    if (currentRecord.bladeType === 2) {
+      // 尾刀只能选择单个 Boss。
+      currentRecord.boss = currentRecord.boss.includes(value) ? [] : [value];
+      return;
+    }
+
     const index = currentRecord.boss.indexOf(value);
     if (index === -1) {
       currentRecord.boss.push(value);
@@ -522,6 +583,15 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
       ElMessage.warning('请选择难度');
       return false;
     }
+    if (currentRecord.bladeType === 2) {
+      if (currentRecord.boss.length !== 1) {
+        ElMessage.warning('尾刀一次只能选择一个Boss');
+        return false;
+      }
+      if (!validateTailTime()) {
+        return false;
+      }
+    }
     if (!isFixedDamageStage(currentRecord.stage) && !validateDamage()) {
       return false;
     }
@@ -557,6 +627,8 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
       difficulty: currentRecord.difficulty,
       damage: currentRecord.damage,
       roles: currentRecord.roles.slice(0, 5),
+      bladeType: currentRecord.bladeType,
+      tailTime: currentRecord.tailTime,
     });
     return true;
   }
@@ -582,6 +654,8 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     currentRecord.difficulty = record.difficulty;
     currentRecord.damage = record.damage;
     currentRecord.roles = [...record.roles];
+    currentRecord.bladeType = record.bladeType ?? 1;
+    currentRecord.tailTime = record.tailTime ?? '';
     roleInput.value = record.roles.join(' ');
     lastValidRoleInput.value = roleInput.value;
     activeRoleQuery.value = '';
@@ -632,6 +706,9 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
           roles: record.roles
             .map((nickname) => findRoleOption(nickname)?.id)
             .filter((id): id is number => id !== undefined),
+          blade_type: record.bladeType ?? 1,
+          tail_time:
+            (record.bladeType ?? 1) === 2 ? Number(record.tailTime) : null,
         })),
       });
       ElMessage.success('作业添加成功');
@@ -675,12 +752,16 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     roleOptions,
     roleSuggestions,
     selectDifficulty,
+    selectBladeType,
     selectLineupSuggestion,
     selectRoleSuggestion,
     selectStage,
     setRoleInputRef,
     submitAllRecords,
     submitLoading,
+    handleTailTimeInput,
+    tailTimeError,
+    validateTailTime,
     toggleBoss,
   };
 }
