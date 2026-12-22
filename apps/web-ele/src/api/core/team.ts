@@ -270,11 +270,16 @@ export async function getTeamRoleOptionsApi() {
   return requestClient.get<TeamRoleOption[]>('/game/roles/options');
 }
 
-/** 获取本月 D 阶段阵容首角色候选 */
-export async function getDStageLineupOptionsApi(prefix: string) {
-  return requestClient.get<TeamLineupOption[]>('/game/teams/d-stage-lineups/options', {
-    params: { prefix },
-  });
+/** 获取本月指定阶段和 Boss 下的阵容首角色候选 */
+export async function getLineupOptionsApi(params: {
+  boss: number[];
+  prefix: string;
+  stage: number;
+}) {
+  return requestClient.get<TeamLineupOption[]>(
+    '/game/teams/d-stage-lineups/options',
+    { params },
+  );
 }
 
 /**

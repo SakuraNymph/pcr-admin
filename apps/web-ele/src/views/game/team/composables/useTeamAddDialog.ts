@@ -8,11 +8,12 @@ import { ElInput, ElMessage, ElMessageBox } from 'element-plus';
 
 import {
   createTeamApi,
-  getDStageLineupOptionsApi,
+  getLineupOptionsApi,
   getTeamRoleOptionsApi,
 } from '#/api/core/team';
 
 import {
+  compareLineupRoleWidths,
   getAuthorLength,
   getDisplayRoleNames,
   getRoleForSlot,
@@ -63,6 +64,12 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
   const lineupLoading = ref(false);
 
   let lineupRequestId = 0;
+
+  const hasLineupContext = computed(
+    () =>
+      Boolean(stageIdMap[currentRecord.stage]) &&
+      currentRecord.boss.length > 0,
+  );
 
   const activeRoleIndex = ref(-1);
 
@@ -125,6 +132,7 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     lastValidRoleInput.value = '';
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
+    clearLineupSuggestions();
     authorError.value = '';
     linkError.value = '';
     damageError.value = '';
@@ -275,12 +283,20 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     return true;
   }
 
+  function isSingleBossMode() {
+    return currentRecord.bladeType === 2 || currentRecord.stage === 'D';
+  }
+
   function selectStage(value: string) {
     currentRecord.stage = value;
     damageError.value = '';
     if (isFixedDamageStage(value)) {
       currentRecord.damage = '';
     }
+    if (isSingleBossMode() && currentRecord.boss.length > 1) {
+      currentRecord.boss = currentRecord.boss.slice(0, 1);
+    }
+    refreshLineupSuggestions();
   }
 
   function selectBladeType(value: number) {
@@ -288,14 +304,16 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     tailTimeError.value = '';
 
     if (currentRecord.bladeType === 2) {
-      // 尾刀只能是 D 阶段，且一次只能选择一个 Boss。
+      // 尾刀只能是 D 阶段。
       currentRecord.stage = 'D';
-      if (currentRecord.boss.length > 1) {
-        currentRecord.boss = currentRecord.boss.slice(0, 1);
-      }
     } else {
       currentRecord.tailTime = '';
     }
+
+    if (isSingleBossMode() && currentRecord.boss.length > 1) {
+      currentRecord.boss = currentRecord.boss.slice(0, 1);
+    }
+    refreshLineupSuggestions();
   }
 
   function handleTailTimeInput(value: number | string) {
@@ -330,18 +348,18 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
   }
 
   function toggleBoss(value: string) {
-    if (currentRecord.bladeType === 2) {
-      // 尾刀只能选择单个 Boss。
+    if (isSingleBossMode()) {
+      // 尾刀以及整刀 D 阶段只能选择单个 Boss。
       currentRecord.boss = currentRecord.boss.includes(value) ? [] : [value];
-      return;
-    }
-
-    const index = currentRecord.boss.indexOf(value);
-    if (index === -1) {
-      currentRecord.boss.push(value);
     } else {
-      currentRecord.boss.splice(index, 1);
+      const index = currentRecord.boss.indexOf(value);
+      if (index === -1) {
+        currentRecord.boss.push(value);
+      } else {
+        currentRecord.boss.splice(index, 1);
+      }
     }
+    refreshLineupSuggestions();
   }
 
   function selectDifficulty(value: string) {
@@ -421,19 +439,51 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     if (roleIndex === 0 && query) {
       void loadLineupSuggestions(query);
     } else {
-      lineupSuggestions.value = [];
+      clearLineupSuggestions();
+    }
+  }
+
+  function getLineupBossIds() {
+    return currentRecord.boss
+      .map((boss) => Number(boss.replaceAll(/\D/g, '')))
+      .filter((boss) => boss >= 1 && boss <= 5);
+  }
+
+  function clearLineupSuggestions() {
+    lineupRequestId += 1;
+    lineupSuggestions.value = [];
+    lineupLoading.value = false;
+  }
+
+  function refreshLineupSuggestions() {
+    const query = activeRoleQuery.value.trim();
+    if (activeRoleIndex.value === 0 && query) {
+      void loadLineupSuggestions(query);
+    } else {
+      clearLineupSuggestions();
     }
   }
 
   async function loadLineupSuggestions(prefix: string) {
+    const stage = stageIdMap[currentRecord.stage];
+    const bossIds = getLineupBossIds();
+    if (!stage || bossIds.length === 0) {
+      clearLineupSuggestions();
+      return;
+    }
+
     const requestId = ++lineupRequestId;
     lineupLoading.value = true;
     try {
-      const response: any = await getDStageLineupOptionsApi(prefix);
+      const response: any = await getLineupOptionsApi({
+        boss: bossIds,
+        prefix,
+        stage,
+      });
       if (requestId !== lineupRequestId) return;
       const raw = response?.data?.data ?? response?.data ?? response;
       const data = Array.isArray(raw) ? raw : [];
-      lineupSuggestions.value = data;
+      lineupSuggestions.value = data.toSorted(compareLineupRoleWidths);
     } catch (error) {
       if (requestId === lineupRequestId) lineupSuggestions.value = [];
       console.error(error);
@@ -451,7 +501,7 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     currentRecord.roles = roles;
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
-    lineupSuggestions.value = [];
+    clearLineupSuggestions();
     await nextTick();
     roleInputRef.value?.focus();
     const inputElement = roleInputRef.value?.$el?.querySelector(
@@ -493,7 +543,7 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     roleInput.value = roles.join(' ');
     lastValidRoleInput.value = roleInput.value;
     currentRecord.roles = [...roles];
-    lineupSuggestions.value = [];
+    clearLineupSuggestions();
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
 
@@ -579,15 +629,19 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
       ElMessage.warning('请选择Boss');
       return false;
     }
+    if (isSingleBossMode() && currentRecord.boss.length !== 1) {
+      ElMessage.warning(
+        currentRecord.bladeType === 2
+          ? '尾刀一次只能选择一个Boss'
+          : '整刀D阶段一次只能选择一个Boss',
+      );
+      return false;
+    }
     if (!currentRecord.difficulty) {
       ElMessage.warning('请选择难度');
       return false;
     }
     if (currentRecord.bladeType === 2) {
-      if (currentRecord.boss.length !== 1) {
-        ElMessage.warning('尾刀一次只能选择一个Boss');
-        return false;
-      }
       if (!validateTailTime()) {
         return false;
       }
@@ -660,6 +714,7 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     lastValidRoleInput.value = roleInput.value;
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
+    clearLineupSuggestions();
     addForm.records.splice(index, 1);
   }
 
@@ -737,6 +792,7 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     editRecord,
     getCurrentRoleForSlot,
     getCurrentRoleOptionForSlot,
+    hasLineupContext,
     handleAuthorBlur,
     handleAuthorInput,
     handleDamageBlur,

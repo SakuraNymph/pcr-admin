@@ -1,4 +1,5 @@
 import type {
+  TeamLineupOption,
   TeamListItem,
   TeamListParams,
   TeamRoleItem,
@@ -152,6 +153,24 @@ export function compareLineups(a: TeamListItem, b: TeamListItem) {
   for (let index = 0; index < Math.max(aRoles.length, bRoles.length); index += 1) {
     const difference = (aRoles[index] ?? 0) - (bRoles[index] ?? 0);
     if (difference !== 0) return difference;
+  }
+
+  return 0;
+}
+
+/** 按角色框宽度从左到右逐个比较，宽度大的阵容排在前面。 */
+export function compareLineupRoleWidths(
+  a: TeamLineupOption,
+  b: TeamLineupOption,
+) {
+  const roleCount = Math.max(a.roles.length, b.roles.length);
+
+  for (let index = 0; index < roleCount; index += 1) {
+    const widthA = Number(a.roles[index]?.search_area_width ?? 0);
+    const widthB = Number(b.roles[index]?.search_area_width ?? 0);
+    if (widthA !== widthB) {
+      return widthB - widthA;
+    }
   }
 
   return 0;

@@ -35,6 +35,7 @@ const {
   editRecord,
   getCurrentRoleForSlot,
   getCurrentRoleOptionForSlot,
+  hasLineupContext,
   handleAuthorBlur,
   handleAuthorInput,
   handleDamageBlur,
@@ -299,11 +300,15 @@ watch(
                   @input="parseRoles"
                 />
                 <div
-                  v-if="activeRoleIndex === 0 && activeRoleQuery"
+                  v-if="
+                    activeRoleIndex === 0 &&
+                    activeRoleQuery &&
+                    hasLineupContext
+                  "
                   class="role-suggestions lineup-suggestions"
                 >
                   <div v-if="lineupLoading" class="suggestion-empty">
-                    正在查找本月 D 阶段阵容…
+                    正在查找本月作业阵容…
                   </div>
                   <button
                     v-for="lineup in lineupSuggestions"
@@ -329,7 +334,7 @@ watch(
                     v-if="!lineupLoading && lineupSuggestions.length === 0"
                     class="suggestion-empty"
                   >
-                    没有匹配的本月 D 阶段阵容
+                    没有匹配的本月作业阵容
                   </div>
                 </div>
                 <div
