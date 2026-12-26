@@ -2,7 +2,14 @@ import type { TeamDraftRecord } from '../team-utils';
 
 import type { TeamLineupOption, TeamRoleOption } from '#/api/core/team';
 
-import { computed, nextTick, onMounted, reactive, ref } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+} from 'vue';
 
 import { ElInput, ElMessage, ElMessageBox } from 'element-plus';
 
@@ -65,15 +72,25 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
 
   let lineupRequestId = 0;
 
+  let lineupDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  let lineupAbortController: AbortController | null = null;
+
   const hasLineupContext = computed(
     () =>
       Boolean(stageIdMap[currentRecord.stage]) &&
       currentRecord.boss.length > 0,
   );
 
-  const activeRoleIndex = ref(-1);
+  const lineupPrefixes = computed(() =>
+    getRoleInputTokens(roleInput.value).slice(0, 5),
+  );
 
-  const lastValidRoleInput = ref('');
+  const hasLineupSearch = computed(
+    () => hasLineupContext.value && lineupPrefixes.value.length > 0,
+  );
+
+  const activeRoleIndex = ref(-1);
 
   const authorError = ref('');
 
@@ -89,30 +106,11 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
 
   const roleSuggestions = computed(() => {
     const query = activeRoleQuery.value.trim();
-    if (
-      !query ||
-      currentRecord.roles.length === 0 ||
-      activeRoleIndex.value === 0
-    ) {
+    if (!query) {
       return [];
     }
-    if (roleOptions.value.some((role) => role.nickname === query)) {
-      return [];
-    }
-    const effectiveRoles = currentRecord.roles.slice(0, 5);
-    const usedRoleNames = new Set(
-      activeRoleIndex.value < 5
-        ? effectiveRoles.filter(
-            (_role, index) => index !== activeRoleIndex.value,
-          )
-        : [],
-    );
     return roleOptions.value
-      .filter(
-        (role) =>
-          role.nickname.startsWith(query) &&
-          !usedRoleNames.has(role.nickname),
-      )
+      .filter((role) => role.nickname.startsWith(query))
       .toSorted(
         (a, b) =>
           Number(b.use_times) - Number(a.use_times) ||
@@ -129,7 +127,6 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     currentRecord.bladeType = 1;
     currentRecord.tailTime = '';
     roleInput.value = '';
-    lastValidRoleInput.value = '';
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
     clearLineupSuggestions();
@@ -410,37 +407,9 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     const inputValue = String(value ?? roleInput.value ?? '');
     const roles = getRoleInputTokens(inputValue);
 
-    // 只拦截已经存在于角色选项中的完整昵称，避免中文输入法输入过程中的半成品被误判。
-    const seenRoleNames = new Set<string>();
-    const duplicatedRole = roles.slice(0, 5).find((nickname) => {
-      if (!findRoleOption(nickname)) {
-        return false;
-      }
-      if (seenRoleNames.has(nickname)) {
-        return true;
-      }
-      seenRoleNames.add(nickname);
-      return false;
-    });
-
-    if (duplicatedRole) {
-      ElMessage.warning('同一个作业中不能重复选择相同角色');
-      roleInput.value = lastValidRoleInput.value;
-      currentRecord.roles = getRoleInputTokens(lastValidRoleInput.value);
-      void nextTick(() => syncActiveRoleContext(roleInput.value));
-      return;
-    }
-
-    lastValidRoleInput.value = inputValue;
     currentRecord.roles = roles;
     syncActiveRoleContext(inputValue);
-    const roleIndex = activeRoleIndex.value;
-    const query = activeRoleQuery.value.trim();
-    if (roleIndex === 0 && query) {
-      void loadLineupSuggestions(query);
-    } else {
-      clearLineupSuggestions();
-    }
+    scheduleLineupSuggestions();
   }
 
   function getLineupBossIds() {
@@ -449,55 +418,140 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
       .filter((boss) => boss >= 1 && boss <= 5);
   }
 
-  function clearLineupSuggestions() {
+  function cancelPendingLineupRequest() {
+    if (lineupDebounceTimer !== undefined) {
+      clearTimeout(lineupDebounceTimer);
+      lineupDebounceTimer = undefined;
+    }
+    if (lineupAbortController) {
+      lineupAbortController.abort();
+      lineupAbortController = null;
+    }
     lineupRequestId += 1;
+  }
+
+  function clearLineupSuggestions() {
+    cancelPendingLineupRequest();
     lineupSuggestions.value = [];
     lineupLoading.value = false;
   }
 
   function refreshLineupSuggestions() {
-    const query = activeRoleQuery.value.trim();
-    if (activeRoleIndex.value === 0 && query) {
-      void loadLineupSuggestions(query);
-    } else {
-      clearLineupSuggestions();
-    }
+    scheduleLineupSuggestions();
   }
 
-  async function loadLineupSuggestions(prefix: string) {
+  function scheduleLineupSuggestions() {
+    cancelPendingLineupRequest();
+    lineupSuggestions.value = [];
+
+    const prefixes = lineupPrefixes.value;
     const stage = stageIdMap[currentRecord.stage];
     const bossIds = getLineupBossIds();
-    if (!stage || bossIds.length === 0) {
-      clearLineupSuggestions();
+    if (!stage || bossIds.length === 0 || prefixes.length === 0) {
+      lineupLoading.value = false;
       return;
     }
 
-    const requestId = ++lineupRequestId;
+    const requestId = lineupRequestId;
     lineupLoading.value = true;
+    lineupDebounceTimer = setTimeout(() => {
+      lineupDebounceTimer = undefined;
+      void loadLineupSuggestions(
+        {
+          boss: bossIds,
+          prefixes,
+          stage,
+        },
+        requestId,
+      );
+    }, 200);
+  }
+
+  async function loadLineupSuggestions(
+    params: {
+      boss: number[];
+      prefixes: string[];
+      stage: number;
+    },
+    requestId: number,
+  ) {
+    const controller = new AbortController();
+    lineupAbortController = controller;
     try {
-      const response: any = await getLineupOptionsApi({
-        boss: bossIds,
-        prefix,
-        stage,
-      });
+      const response: any = await getLineupOptionsApi(
+        params,
+        controller.signal,
+      );
       if (requestId !== lineupRequestId) return;
       const raw = response?.data?.data ?? response?.data ?? response;
       const data = Array.isArray(raw) ? raw : [];
       lineupSuggestions.value = data.toSorted(compareLineupRoleWidths);
     } catch (error) {
-      if (requestId === lineupRequestId) lineupSuggestions.value = [];
+      if (requestId !== lineupRequestId) return;
+      lineupSuggestions.value = [];
       console.error(error);
     } finally {
+      if (lineupAbortController === controller) {
+        lineupAbortController = null;
+      }
       if (requestId === lineupRequestId) lineupLoading.value = false;
     }
   }
 
-  async function selectLineupSuggestion(lineup: TeamLineupOption) {
+  function canDirectAddLineup(roles: string[]) {
+    if (!addForm.author.trim() || !addForm.link.trim()) {
+      return false;
+    }
+    if (
+      !currentRecord.stage ||
+      currentRecord.boss.length === 0 ||
+      !currentRecord.difficulty
+    ) {
+      return false;
+    }
+    if (isSingleBossMode() && currentRecord.boss.length !== 1) {
+      return false;
+    }
+    if (currentRecord.bladeType === 2 && !currentRecord.tailTime.trim()) {
+      return false;
+    }
+    if (
+      !isFixedDamageStage(currentRecord.stage) &&
+      !currentRecord.damage.trim()
+    ) {
+      return false;
+    }
+
+    const effectiveRoles = roles.slice(0, 5);
+    return (
+      effectiveRoles.length > 0 &&
+      !findDuplicateRole(effectiveRoles) &&
+      effectiveRoles.every((nickname) => Boolean(findRoleOption(nickname)))
+    );
+  }
+
+  async function selectLineupSuggestion(
+    lineup: TeamLineupOption,
+    addDirectlyIfReady = false,
+  ) {
     const roles = lineup.roles
       .map((role) => role.nickname ?? '')
       .filter(Boolean);
+
+    if (addDirectlyIfReady && canDirectAddLineup(roles)) {
+      if (
+        !validateAuthorAndLink() ||
+        !validateCurrentRecord(roles)
+      ) {
+        return;
+      }
+      appendCurrentRecord(roles);
+      resetNextRecord();
+      ElMessage.success('作业已添加');
+      return;
+    }
+
     roleInput.value = roles.join(' ');
-    lastValidRoleInput.value = roleInput.value;
     currentRecord.roles = roles;
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
@@ -521,19 +575,6 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
       return;
     }
 
-    if (
-      roleIndex < 5 &&
-      roles
-        .slice(0, 5)
-        .some(
-          (nickname, index) =>
-            index !== roleIndex && nickname === role.nickname,
-        )
-    ) {
-      ElMessage.warning('同一个作业中不能重复选择相同角色');
-      return;
-    }
-
     if (roleIndex === roles.length) {
       roles.push(role.nickname);
     } else {
@@ -541,9 +582,8 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     }
 
     roleInput.value = roles.join(' ');
-    lastValidRoleInput.value = roleInput.value;
     currentRecord.roles = [...roles];
-    clearLineupSuggestions();
+    scheduleLineupSuggestions();
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
 
@@ -620,7 +660,14 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     }
   }
 
-  function validateCurrentRecord() {
+  function findDuplicateRole(roles: string[]) {
+    const effectiveRoles = roles.slice(0, 5);
+    return effectiveRoles.find(
+      (nickname, index) => effectiveRoles.indexOf(nickname) !== index,
+    );
+  }
+
+  function validateCurrentRecord(roles = currentRecord.roles) {
     if (!currentRecord.stage) {
       ElMessage.warning('请选择阶段');
       return false;
@@ -641,23 +688,18 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
       ElMessage.warning('请选择难度');
       return false;
     }
-    if (currentRecord.bladeType === 2) {
-      if (!validateTailTime()) {
-        return false;
-      }
+    if (currentRecord.bladeType === 2 && !validateTailTime()) {
+      return false;
     }
     if (!isFixedDamageStage(currentRecord.stage) && !validateDamage()) {
       return false;
     }
-    const effectiveRoles = currentRecord.roles.slice(0, 5);
+    const effectiveRoles = roles.slice(0, 5);
     if (effectiveRoles.length === 0) {
       ElMessage.warning('请输入至少1个角色昵称');
       return false;
     }
-    const duplicateRole = effectiveRoles.find(
-      (nickname, index) => effectiveRoles.indexOf(nickname) !== index,
-    );
-    if (duplicateRole) {
+    if (findDuplicateRole(effectiveRoles)) {
       ElMessage.warning('同一个作业中不能重复选择相同角色');
       return false;
     }
@@ -671,23 +713,31 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     return true;
   }
 
-  function addCurrentRecord() {
-    if (!validateCurrentRecord()) {
-      return false;
-    }
+  function appendCurrentRecord(roles: string[]) {
     addForm.records.push({
       stage: currentRecord.stage,
       boss: [...currentRecord.boss],
       difficulty: currentRecord.difficulty,
       damage: currentRecord.damage,
-      roles: currentRecord.roles.slice(0, 5),
+      roles: roles.slice(0, 5),
       bladeType: currentRecord.bladeType,
       tailTime: currentRecord.tailTime,
     });
+  }
+
+  function addCurrentRecord() {
+    if (!validateCurrentRecord()) {
+      return false;
+    }
+    appendCurrentRecord(currentRecord.roles);
     return true;
   }
 
   function addNextRecord() {
+    if (findDuplicateRole(currentRecord.roles)) {
+      ElMessage.warning('同一个作业中不能重复选择相同角色');
+      return;
+    }
     if (!validateAuthorAndLink()) {
       return;
     }
@@ -711,7 +761,6 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     currentRecord.bladeType = record.bladeType ?? 1;
     currentRecord.tailTime = record.tailTime ?? '';
     roleInput.value = record.roles.join(' ');
-    lastValidRoleInput.value = roleInput.value;
     activeRoleQuery.value = '';
     activeRoleIndex.value = -1;
     clearLineupSuggestions();
@@ -723,6 +772,13 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
   }
 
   async function submitAllRecords() {
+    if (
+      findDuplicateRole(currentRecord.roles) ||
+      addForm.records.some((record) => findDuplicateRole(record.roles))
+    ) {
+      ElMessage.warning('同一个作业中不能重复选择相同角色');
+      return;
+    }
     if (addForm.records.length === 0) {
       ElMessage.warning('请先将作业添加到左侧列表');
       return;
@@ -779,6 +835,10 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     void loadRoleOptions();
   });
 
+  onBeforeUnmount(() => {
+    clearLineupSuggestions();
+  });
+
   return {
     activeRoleIndex,
     activeRoleQuery,
@@ -792,6 +852,7 @@ export function useTeamAddDialog(options: UseTeamAddDialogOptions) {
     editRecord,
     getCurrentRoleForSlot,
     getCurrentRoleOptionForSlot,
+    hasLineupSearch,
     hasLineupContext,
     handleAuthorBlur,
     handleAuthorInput,

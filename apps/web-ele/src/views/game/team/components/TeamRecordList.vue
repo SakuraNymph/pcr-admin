@@ -511,13 +511,13 @@ const emit = defineEmits<{
 
 .job-boss {
   display: grid;
-  flex: 1 1 190px;
+  flex: 1 1 var(--team-record-boss-flex-basis, 190px);
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
   align-items: center;
   width: auto !important;
-  min-width: 150px !important;
-  max-width: none;
+  min-width: var(--team-record-boss-min-width, 150px) !important;
+  max-width: var(--team-record-boss-max-width, none);
   overflow: visible !important;
 }
 

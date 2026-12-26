@@ -11,6 +11,7 @@ import {
   isFixedDamageStage,
   stageOptions,
 } from '../team-utils';
+import TeamLineupSuggestions from './TeamLineupSuggestions.vue';
 import TeamRecordList from './TeamRecordList.vue';
 
 const props = defineProps<{
@@ -23,8 +24,6 @@ const emit = defineEmits<{
 }>();
 
 const {
-  activeRoleIndex,
-  activeRoleQuery,
   addForm,
   addNextRecord,
   authorError,
@@ -35,7 +34,7 @@ const {
   editRecord,
   getCurrentRoleForSlot,
   getCurrentRoleOptionForSlot,
-  hasLineupContext,
+  hasLineupSearch,
   handleAuthorBlur,
   handleAuthorInput,
   handleDamageBlur,
@@ -128,9 +127,12 @@ watch(
             <div class="card-title">添加作业</div>
           </div>
           <div class="card-body">
-            <div class="add-panel">
+            <div
+              class="add-panel"
+              :class="{ 'has-tail-field': currentRecord.bladeType === 2 }"
+            >
               <!-- 作者 -->
-              <div class="form-item">
+              <div class="form-item author-field">
                 <div class="form-label">作者</div>
                 <ElInput
                   v-model="addForm.author"
@@ -148,7 +150,7 @@ watch(
                 </div>
               </div>
               <!-- 链接 -->
-              <div class="form-item">
+              <div class="form-item link-field">
                 <div class="form-label">链接</div>
                 <ElInput
                   v-model="addForm.link"
@@ -166,7 +168,7 @@ watch(
                 </div>
               </div>
               <!-- 刀类型 -->
-              <div class="form-item">
+              <div class="form-item blade-field">
                 <div class="form-label">刀类型</div>
                 <div class="options blade-type-options">
                   <button
@@ -184,7 +186,7 @@ watch(
                 </div>
               </div>
               <!-- 阶段 -->
-              <div class="form-item">
+              <div class="form-item stage-field">
                 <div class="form-label">阶段</div>
                 <div class="options stage-options">
                   <button
@@ -203,7 +205,7 @@ watch(
                 </div>
               </div>
               <!-- Boss -->
-              <div class="form-item">
+              <div class="form-item boss-field">
                 <div class="form-label">Boss</div>
                 <div class="options boss-options">
                   <button
@@ -221,7 +223,7 @@ watch(
                 </div>
               </div>
               <!-- 难度 -->
-              <div class="form-item">
+              <div class="form-item difficulty-field">
                 <div class="form-label">难度</div>
                 <div class="options difficulty-options">
                   <button
@@ -239,7 +241,7 @@ watch(
                 </div>
               </div>
               <!-- 伤害 -->
-              <div class="form-item">
+              <div class="form-item damage-field">
                 <div class="form-label">伤害</div>
                 <div class="damage-row">
                   <ElInput
@@ -271,7 +273,10 @@ watch(
                 </div>
               </div>
               <!-- 尾刀时间 -->
-              <div v-if="currentRecord.bladeType === 2" class="form-item">
+              <div
+                v-if="currentRecord.bladeType === 2"
+                class="form-item tail-field"
+              >
                 <div class="form-label">尾刀时间（秒）</div>
                 <ElInput
                   v-model="currentRecord.tailTime"
@@ -289,7 +294,7 @@ watch(
                 </div>
               </div>
               <!-- 角色 -->
-              <div class="form-item">
+              <div class="form-item role-field">
                 <div class="form-label">角色</div>
                 <ElInput
                   :ref="setRoleInputRef"
@@ -299,48 +304,7 @@ watch(
                   placeholder="请输入角色昵称"
                   @input="parseRoles"
                 />
-                <div
-                  v-if="
-                    activeRoleIndex === 0 &&
-                    activeRoleQuery &&
-                    hasLineupContext
-                  "
-                  class="role-suggestions lineup-suggestions"
-                >
-                  <div v-if="lineupLoading" class="suggestion-empty">
-                    正在查找本月作业阵容…
-                  </div>
-                  <button
-                    v-for="lineup in lineupSuggestions"
-                    :key="`${lineup.team_key}-${lineup.team_id}`"
-                    type="button"
-                    class="lineup-suggestion"
-                    :aria-label="
-                      lineup.roles.map((role) => role.nickname).join(' ')
-                    "
-                    @mousedown.prevent
-                    @click="selectLineupSuggestion(lineup)"
-                  >
-                    <span class="lineup-avatars">
-                      <img
-                        v-for="role in lineup.roles"
-                        :key="role.role_id"
-                        :src="role.image_url ?? ''"
-                        :alt="role.nickname ?? ''"
-                      />
-                    </span>
-                  </button>
-                  <div
-                    v-if="!lineupLoading && lineupSuggestions.length === 0"
-                    class="suggestion-empty"
-                  >
-                    没有匹配的本月作业阵容
-                  </div>
-                </div>
-                <div
-                  v-else-if="roleSuggestions.length > 0"
-                  class="role-suggestions"
-                >
+                <div v-if="roleSuggestions.length > 0" class="role-suggestions">
                   <button
                     v-for="role in roleSuggestions"
                     :key="role.id"
@@ -352,6 +316,28 @@ watch(
                     <img :src="role.image_url ?? ''" :alt="role.nickname" />
                     <span>{{ role.nickname }}</span>
                   </button>
+                </div>
+                <div class="inline-lineup">
+                  <TeamLineupSuggestions
+                    variant="inline"
+                    :has-search="hasLineupSearch"
+                    :lineups="lineupSuggestions"
+                    :loading="lineupLoading"
+                    @select="selectLineupSuggestion"
+                  />
+                </div>
+                <div
+                  v-if="
+                    hasLineupSearch &&
+                    !lineupLoading &&
+                    lineupSuggestions.length === 0 &&
+                    roleSuggestions.length === 0
+                  "
+                  class="role-suggestions lineup-suggestions inline-lineup-empty"
+                >
+                  <div class="suggestion-empty">
+                    没有匹配的角色或本月作业阵容
+                  </div>
                 </div>
               </div>
               <!-- 角色预览 -->
@@ -401,6 +387,20 @@ watch(
             </div>
           </div>
         </div>
+        <div class="card lineup-card">
+          <div class="card-header">
+            <div class="card-title">作业阵容</div>
+          </div>
+          <div class="card-body">
+            <TeamLineupSuggestions
+              variant="panel"
+              :has-search="hasLineupSearch"
+              :lineups="lineupSuggestions"
+              :loading="lineupLoading"
+              @select="selectLineupSuggestion($event, true)"
+            />
+          </div>
+        </div>
       </div>
     </div>
   </ElDialog>
@@ -440,6 +440,10 @@ watch(
   gap: var(--pcr-space-4);
   align-items: start;
   padding: var(--pcr-space-4);
+}
+
+.lineup-card {
+  display: none;
 }
 
 .card {
@@ -704,52 +708,157 @@ watch(
   border-color: var(--pcr-color-primary);
 }
 
-.lineup-suggestions {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  max-height: 320px;
-  overflow: auto;
+@media (orientation: landscape) and (min-width: 1120px) {
+  .layout {
+    --team-add-card-body-padding: clamp(14px, 1.3vw, 20px);
+    --team-add-preview-size: clamp(30px, 2.6vw, 42px);
+
+    grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .layout .card-body {
+    padding: var(--team-add-card-body-padding);
+  }
+
+  .job-card {
+    --team-record-boss-flex-basis: 240px;
+    --team-record-boss-min-width: 220px;
+    --team-record-boss-max-width: 260px;
+  }
+
+  .job-card :deep(.job-item) {
+    display: grid;
+    grid-template-areas:
+      'basic boss'
+      'roles actions';
+    grid-template-columns: max-content minmax(220px, 260px);
+    gap: 10px 14px;
+    align-items: center;
+    justify-content: start;
+  }
+
+  .job-card :deep(.job-basic) {
+    grid-area: basic;
+  }
+
+  .job-card :deep(.job-boss) {
+    grid-area: boss;
+  }
+
+  .job-card :deep(.job-roles) {
+    grid-area: roles;
+  }
+
+  .job-card :deep(.job-actions) {
+    grid-area: actions;
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .lineup-card {
+    position: sticky;
+    top: var(--pcr-space-4);
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 8vh - 88px);
+  }
+
+  .lineup-card .card-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .options {
+    gap: clamp(4px, 0.6vw, 8px);
+  }
+
+  .preview-roles {
+    gap: 4px;
+  }
+
+  .preview-role,
+  .preview-role-avatar {
+    width: var(--team-add-preview-size);
+    height: var(--team-add-preview-size);
+  }
+
+  .inline-lineup,
+  .role-suggestions.inline-lineup-empty {
+    display: none;
+  }
 }
 
-.lineup-suggestion {
-  display: flex;
-  width: 100%;
-  justify-content: center;
-  align-items: center;
-  padding: 8px 10px;
-  text-align: left;
-  cursor: pointer;
-  background: transparent;
-  border: 0;
+@media (orientation: landscape) and (min-width: 1280px) {
+  .add-card .card-header {
+    height: 48px;
+  }
+
+  .add-card .card-body {
+    padding: 12px 14px;
+  }
+
+  .add-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    align-items: start;
+  }
+
+  .author-field,
+  .blade-field {
+    grid-column: 1;
+  }
+
+  .link-field,
+  .stage-field,
+  .tail-field {
+    grid-column: 2;
+  }
+
+  .boss-field,
+  .difficulty-field,
+  .damage-field,
+  .role-field,
+  .preview-box,
+  .add-actions {
+    grid-column: 1 / -1;
+  }
+
+  .add-panel.has-tail-field .damage-field {
+    grid-column: 1;
+  }
+
+  .add-card .preview-box {
+    padding: 0;
+  }
+
+  .add-card .preview-title {
+    margin-bottom: 4px;
+  }
+
+  .add-card .preview-roles {
+    gap: 4px;
+    padding: 0;
+  }
+
+  .add-card .add-actions {
+    padding-top: 0;
+  }
 }
 
-.lineup-suggestion:hover {
-  background: var(--pcr-bg-subtle);
-}
+@media (orientation: landscape) and (min-width: 1800px) {
+  .job-card {
+    --team-record-boss-max-width: 360px;
+  }
 
-.lineup-avatars {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 100%;
-}
-
-.lineup-avatars img {
-  width: 42px;
-  height: 42px;
-  flex: 0 1 42px;
-  object-fit: cover;
-  border: 1px solid var(--pcr-bg-surface);
-  border-radius: var(--pcr-radius-sm);
-}
-
-.suggestion-empty {
-  padding: 10px;
-  font-size: var(--pcr-font-size-caption);
-  color: var(--pcr-text-muted);
+  .job-card :deep(.job-item) {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 10px 14px;
+    align-items: center;
+  }
 }
 
 @media (max-width: 900px) {
@@ -892,6 +1001,12 @@ watch(
   background: var(--pcr-bg-subtle);
   border: 1px solid var(--pcr-border);
   border-radius: var(--pcr-radius-md);
+}
+
+.inline-lineup-empty .suggestion-empty {
+  padding: 10px;
+  font-size: var(--pcr-font-size-caption);
+  color: var(--pcr-text-muted);
 }
 
 .role-suggestion {
